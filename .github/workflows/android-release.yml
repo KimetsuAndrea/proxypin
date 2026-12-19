@@ -1,5 +1,9 @@
 name: Android Release
 
+# APKs are signed with the official release key stored in this repository's
+# secrets. The signing configuration is checked first, before anything is built
+# (run ./tool/android-signing-setup.sh once to create the key and store it).
+#
 # Every release gets its own version, tag and APK, so APKs never pile up on one
 # release. Releases are cut automatically when app code changes on main.
 # Pushes that only touch .github/** or docs never trigger a release, and commits
@@ -27,6 +31,14 @@ on:
         description: 'Release even if nothing changed since the last release'
         type: boolean
         default: false
+      check_only:
+        description: 'Only check the signing configuration, do not build or release'
+        type: boolean
+        default: false
+      accept_new_key:
+        description: 'Accept a signing key whose fingerprint differs from the saved ANDROID_KEY_SHA256'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,9 +49,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Runs first: stops the whole workflow early, with a clear report, when the
+  # official signing key is missing, wrong, expired or changed.
+  signing:
+    name: Check signing configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check signing configuration
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_SHA256: ${{ vars.ANDROID_KEY_SHA256 }}
+          ACCEPT_NEW_KEY: ${{ inputs.accept_new_key }}
+        run: bash tool/check-android-signing.sh
+
   plan:
     name: Plan version and release notes
-    if: github.ref == 'refs/heads/main'
+    needs: signing
+    if: github.ref == 'refs/heads/main' && !inputs.check_only
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.plan.outputs.release }}
@@ -198,11 +231,7 @@ jobs:
           flutter-version: '3.47.9'
           cache: true
 
-      # Use your own keystore when the secrets exist, otherwise fall back to a
-      # throwaway keystore so the build still succeeds. A throwaway key changes on
-      # every run, so updates over an installed build will fail signature checks.
-      #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-      #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+      # The official release key. The signing job already verified these values.
       - name: Prepare signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -210,25 +239,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
-            STORE_PASS="$KEYSTORE_PASSWORD"
-            ALIAS="${KEY_ALIAS:-upload}"
-            KEY_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
-          else
-            echo "::warning::No release keystore secrets found, signing with a throwaway key."
-            STORE_PASS="android-ci-temp"
-            ALIAS="upload"
-            KEY_PASS="android-ci-temp"
-            keytool -genkeypair -v -keystore android/app/release.jks -storetype JKS \
-              -keyalg RSA -keysize 2048 -validity 10000 -alias "$ALIAS" \
-              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-              -dname "CN=ProxyPin CI, O=CI, C=US"
-          fi
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+          # .properties files treat backslash as an escape character
+          esc() { printf '%s' "${1//\\/\\\\}"; }
           {
-            echo "storePassword=$STORE_PASS"
-            echo "keyPassword=$KEY_PASS"
-            echo "keyAlias=$ALIAS"
+            echo "storePassword=$(esc "$KEYSTORE_PASSWORD")"
+            echo "keyPassword=$(esc "$KEY_PASSWORD")"
+            echo "keyAlias=$(esc "$KEY_ALIAS")"
             echo "storeFile=release.jks"
           } > android/key.properties
 
