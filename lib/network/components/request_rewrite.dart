@@ -339,10 +339,50 @@ class RequestRewriteInterceptor extends Interceptor {
     await _replaceHttpMessage(response, item, originals);
   }
 
+  /// Replaces [find] with [replacement] in [input]. Literal text by default; with [regex] the
+  /// replacement may use `$1`, `$2`, ... for capture groups (`$0` = whole match).
+  static String replaceMatchedText(String input, String find, String replacement, {bool regex = false}) {
+    if (find.isEmpty) return input;
+    if (!regex) return input.replaceAll(find, replacement);
+
+    final groupRef = RegExp(r'\$(\d+)');
+    return input.replaceAllMapped(RegExp(find), (match) {
+      return replacement.replaceAllMapped(groupRef, (ref) {
+        final index = int.parse(ref.group(1)!);
+        return index <= match.groupCount ? (match.group(index) ?? '') : ref.group(0)!;
+      });
+    });
+  }
+
+  /// "Replace only": swaps just the matched text in the body, the rest of the body stays as is.
+  Future<void> _replaceBodyText(HttpMessage message, RewriteItem item) async {
+    final find = item.key;
+    if (find == null || find.isEmpty || message.body == null) return;
+
+    final String body = await message.decodeBodyString();
+    String result;
+    try {
+      result = replaceMatchedText(body, find, item.value ?? '', regex: item.replaceRegex);
+    } on FormatException catch (e) {
+      logger.e('Replace only: invalid regular expression "$find"', error: e);
+      return;
+    }
+    // Nothing matched: leave the body (and its compression) untouched
+    if (result == body) return;
+
+    message.body = message.charset == 'utf-8' || message.charset == 'utf8' ? utf8.encode(result) : result.codeUnits;
+    message.headers.remove(HttpHeaders.CONTENT_ENCODING);
+    message.headers.contentLength = message.body!.length;
+  }
+
   Future<void> _replaceHttpMessage(HttpMessage message, RewriteItem item, List<String> originals) async {
     if ((item.type == RewriteType.replaceRequestHeader || item.type == RewriteType.replaceResponseHeader) &&
         item.headers != null) {
       item.headers?.forEach((key, value) {
+        // Keep the original header when the message already has it (matched by name)
+        if (item.remainOriginalHeaders && message.headers.getList(key) != null) {
+          return;
+        }
         message.headers.remove(key);
         if (value is List) {
           for (var v in value) {
@@ -356,6 +396,11 @@ class RequestRewriteInterceptor extends Interceptor {
     }
 
     if (item.type == RewriteType.replaceResponseBody || item.type == RewriteType.replaceRequestBody) {
+      if (item.replaceOnly && item.bodyType != ReplaceBodyType.file.name) {
+        await _replaceBodyText(message, item);
+        return;
+      }
+
       if (item.bodyType == ReplaceBodyType.file.name) {
         if (item.bodyFile == null) return;
 

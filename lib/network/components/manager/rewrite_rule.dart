@@ -206,6 +206,22 @@ class RewriteItem {
 
   set bodyType(String? bodyType) => values['bodyType'] = bodyType;
 
+  /// Header replace: keep the message's original headers. Listed headers are only
+  /// added when the message does not already have them (matched by name).
+  bool get remainOriginalHeaders => values['remainOriginalHeaders'] == true;
+
+  set remainOriginalHeaders(bool remain) => values['remainOriginalHeaders'] = remain;
+
+  /// Body replace: replace only the text matched by [key] with [value] instead of the whole body.
+  bool get replaceOnly => values['replaceOnly'] == true;
+
+  set replaceOnly(bool replaceOnly) => values['replaceOnly'] = replaceOnly;
+
+  /// Body replace-only: treat [key] as a regular expression (default: literal text).
+  bool get replaceRegex => values['replaceRegex'] == true;
+
+  set replaceRegex(bool replaceRegex) => values['replaceRegex'] = replaceRegex;
+
   String? get bodyFile => values['bodyFile'];
 
   set bodyFile(String? bodyFile) => values['bodyFile'] = bodyFile;

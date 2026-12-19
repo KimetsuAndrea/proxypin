@@ -22,6 +22,7 @@ import 'package:re_highlight/styles/atom-one-light.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/ui/component/search/finder.dart';
+import 'package:proxypin/ui/component/replace_only_editor.dart';
 import 'package:proxypin/ui/component/state_component.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/utils/lang.dart';
@@ -216,9 +217,19 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
                   }))
         ]))
       ]),
+      if (rewriteItem.bodyType != ReplaceBodyType.file.name)
+        SwitchWidget(
+            title: 'Replace only',
+            subtitle: 'Replace just the matched text in the body instead of the whole body.',
+            value: rewriteItem.replaceOnly,
+            onChanged: (val) => setState(() {
+                  rewriteItem.replaceOnly = val;
+                })),
       const SizedBox(height: 10),
       if (rewriteItem.bodyType == ReplaceBodyType.file.name)
         fileBodyEdit(rewriteItem)
+      else if (rewriteItem.replaceOnly)
+        ReplaceOnlyEditor(item: rewriteItem)
       else
         Container(
             height: MediaQuery.of(context).size.height * 0.5,
@@ -310,6 +321,13 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
                   }))
         ]))
       ]),
+      SwitchWidget(
+          title: 'Remain original headers',
+          subtitle: 'Keep the original headers. Listed headers are only added when the message does not already have them.',
+          value: rewriteItem.remainOriginalHeaders,
+          onChanged: (val) => setState(() {
+                rewriteItem.remainOriginalHeaders = val;
+              })),
       Headers(headers: rewriteItem.headers, key: _headerKey, scrollController: widget.scrollController)
     ]);
   }
