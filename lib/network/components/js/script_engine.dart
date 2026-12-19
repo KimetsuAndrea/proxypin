@@ -140,6 +140,26 @@ class JavaScriptEngine {
     return result;
   }
 
+  /// Builds a JS prelude that declares `$1`, `$2`, ... as the ORIGINAL values of
+  /// the message headers, in the order the client sent them (`$1` = first header,
+  /// `$2` = second header, ...). Multi-value headers expose their first value.
+  ///
+  /// This lets scripts write e.g. `CrossXxp=$1;` or
+  /// `request.headers["X-Copy"] = $1;` and still read the untouched value after
+  /// the script has modified `request.headers`. The prelude is emitted before the
+  /// user script, so the script may reassign them. Values are JSON-encoded, so
+  /// quotes, newlines and unicode in header values cannot break out of the string.
+  static String originalValuesPrelude(Map<String, dynamic> headers) {
+    final sb = StringBuffer();
+    var index = 1;
+    for (final value in headers.values) {
+      final first = value is List ? (value.isEmpty ? '' : value.first) : value;
+      sb.write('var \$$index = ${jsonEncode(first?.toString() ?? '')};');
+      index++;
+    }
+    return sb.toString();
+  }
+
   //转换js request
   static Future<Map<String, dynamic>> convertJsRequest(HttpRequest request) async {
     var requestUri = request.requestUri;

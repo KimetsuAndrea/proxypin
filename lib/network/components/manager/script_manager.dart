@@ -36,6 +36,8 @@ import '../js/script_engine.dart';
 class ScriptManager {
   static String template = """
 // e.g. Add/Update/Remove：Queries、Headers、Body
+// \$1, \$2, ... hold the ORIGINAL header values in the order the client sent them
+// (\$1 = first header, \$2 = second header ...), e.g. request.headers["CrossXxp"] = \$1;
 async function onRequest(context, request) {
   console.log(request.url);
   //Update or add Header
@@ -333,6 +335,8 @@ async function onResponse(context, request, response) {
         var context = jsonEncode(ctxMap);
         var jsRequestMap = await JavaScriptEngine.convertJsRequest(request);
         var jsRequest = jsonEncode(jsRequestMap);
+        // $1, $2, ... = original header values (in order), see originalValuesPrelude
+        final originals = JavaScriptEngine.originalValuesPrelude(Map<String, dynamic>.from(jsRequestMap['headers'] as Map));
         String? script = await getScript(item);
         if (script == null) {
           continue;
@@ -340,7 +344,7 @@ async function onResponse(context, request, response) {
 
         var result = await flutterJsPool.run((flutterJs) async {
           var jsResult = await flutterJs.evaluateAsync(
-              """var request = $jsRequest, context = $context;  request['scriptContext'] = context; $script\n  onRequest(context, request)""");
+              """var request = $jsRequest, context = $context;  request['scriptContext'] = context; $originals $script\n  onRequest(context, request)""");
           return await JavaScriptEngine.jsResultResolve(flutterJs, jsResult);
         });
         if (result == null) {
@@ -377,7 +381,10 @@ async function onResponse(context, request, response) {
         ));
         var context = jsonEncode(ctxMap);
         var jsRequest = jsonEncode(await JavaScriptEngine.convertJsRequest(request));
-        var jsResponse = jsonEncode(await JavaScriptEngine.convertJsResponse(response));
+        var jsResponseMap = await JavaScriptEngine.convertJsResponse(response);
+        var jsResponse = jsonEncode(jsResponseMap);
+        // $1, $2, ... = original response header values (in order)
+        final originals = JavaScriptEngine.originalValuesPrelude(Map<String, dynamic>.from(jsResponseMap['headers'] as Map));
         String? script = await getScript(item);
         if (script == null) {
           continue;
@@ -385,7 +392,7 @@ async function onResponse(context, request, response) {
 
         var result = await flutterJsPool.run((flutterJs) async {
           var jsResult = await flutterJs.evaluateAsync(
-              """var response = $jsResponse, context = $context;  response['scriptContext'] = context; $script
+              """var response = $jsResponse, context = $context;  response['scriptContext'] = context; $originals $script
             \n  onResponse(context, $jsRequest, response);""");
           return await JavaScriptEngine.jsResultResolve(flutterJs, jsResult);
         });
