@@ -69,7 +69,7 @@ class RequestMapInterceptor extends Interceptor {
     HttpResponse? response;
     if (mapRule.type == RequestMapType.local) {
       // 本地映射
-      response = await mapLocalResponse(mapRule, item);
+      response = await mapLocalResponse(request, mapRule, item);
     } else if (mapRule.type == RequestMapType.script && item.script != null) {
       response = await executeScript(request, mapRule, item.script!);
     }
@@ -84,10 +84,13 @@ class RequestMapInterceptor extends Interceptor {
   }
 
   /// 重写响应
-  Future<HttpResponse> mapLocalResponse(RequestMapRule rule, RequestMapItem item) async {
+  Future<HttpResponse> mapLocalResponse(HttpRequest request, RequestMapRule rule, RequestMapItem item) async {
     HttpResponse response = HttpResponse(HttpStatus.valueOf(item.statusCode ?? 200));
+    // $1, $2, ... in header values = original request header values, in client order
+    final originals = JavaScriptEngine.originalValues(request.headers);
     item.headers?.forEach((key, value) {
-      response.headers.set(key, _renderEnv(value) ?? value);
+      final rendered = _renderEnv(value) ?? value;
+      response.headers.set(key, JavaScriptEngine.substituteOriginalValues(rendered, originals));
     });
     if (item.bodyType == MapBodyType.file.name) {
       final bodyFile = _renderEnv(item.bodyFile);

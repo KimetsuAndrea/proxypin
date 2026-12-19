@@ -160,6 +160,24 @@ class JavaScriptEngine {
     return sb.toString();
   }
 
+  /// Original values of [headers] in the order the client sent them
+  /// (index 0 is `$1`). Multi-value headers expose their first value.
+  static List<String> originalValues(HttpHeaders headers) {
+    final values = <String>[];
+    headers.forEach((name, list) => values.add(list.isEmpty ? '' : list.first));
+    return values;
+  }
+
+  /// Replaces `$1`, `$2`, ... in [input] with [originals] (`$1` = originals[0]).
+  /// Placeholders without a matching header are left untouched.
+  static String substituteOriginalValues(String input, List<String> originals) {
+    if (!input.contains('\$')) return input;
+    return input.replaceAllMapped(RegExp(r'\$(\d+)'), (m) {
+      final index = int.parse(m.group(1)!);
+      return index >= 1 && index <= originals.length ? originals[index - 1] : m.group(0)!;
+    });
+  }
+
   //转换js request
   static Future<Map<String, dynamic>> convertJsRequest(HttpRequest request) async {
     var requestUri = request.requestUri;
