@@ -23,6 +23,7 @@ import 'package:proxypin/network/components/manager/request_rewrite_manager.dart
 import 'package:proxypin/network/http/constants.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/http/http_headers.dart';
+import 'package:proxypin/network/components/js/script_engine.dart';
 import 'package:proxypin/network/util/file_read.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/network/util/uri.dart';
@@ -144,9 +145,11 @@ class RequestRewriteInterceptor extends Interceptor {
       if (rewriteItems == null) {
         return;
       }
+      // $1, $2, ... in replaced header values = ORIGINAL header values, captured before any item runs
+      final originals = JavaScriptEngine.originalValues(request.headers);
       for (var item in rewriteItems) {
         if (item.enabled) {
-          await _replaceRequest(request, _renderItem(item));
+          await _replaceRequest(request, _renderItem(item), originals);
         }
       }
     }
@@ -178,9 +181,11 @@ class RequestRewriteInterceptor extends Interceptor {
       if (rewriteItems == null) {
         return false;
       }
+      // $1, $2, ... in replaced header values = ORIGINAL header values, captured before any item runs
+      final originals = JavaScriptEngine.originalValues(response.headers);
       for (var item in rewriteItems) {
         if (item.enabled) {
-          await _replaceResponse(response, _renderItem(item));
+          await _replaceResponse(response, _renderItem(item), originals);
         }
       }
       return true;
@@ -311,7 +316,7 @@ class RequestRewriteInterceptor extends Interceptor {
   }
 
   //替换请求
-  Future<void> _replaceRequest(HttpRequest request, RewriteItem item) async {
+  Future<void> _replaceRequest(HttpRequest request, RewriteItem item, List<String> originals) async {
     if (item.type == RewriteType.replaceRequestLine) {
       request.method = item.method ?? request.method;
       Uri uri = Uri.parse(request.requestUrl).replace(path: item.path, query: item.queryParam);
@@ -322,29 +327,29 @@ class RequestRewriteInterceptor extends Interceptor {
       }
       return;
     }
-    await _replaceHttpMessage(request, item);
+    await _replaceHttpMessage(request, item, originals);
   }
 
   //替换相应
-  Future<void> _replaceResponse(HttpResponse response, RewriteItem item) async {
+  Future<void> _replaceResponse(HttpResponse response, RewriteItem item, List<String> originals) async {
     if (item.type == RewriteType.replaceResponseStatus && item.statusCode != null) {
       response.status = HttpStatus.valueOf(item.statusCode!);
       return;
     }
-    await _replaceHttpMessage(response, item);
+    await _replaceHttpMessage(response, item, originals);
   }
 
-  Future<void> _replaceHttpMessage(HttpMessage message, RewriteItem item) async {
+  Future<void> _replaceHttpMessage(HttpMessage message, RewriteItem item, List<String> originals) async {
     if ((item.type == RewriteType.replaceRequestHeader || item.type == RewriteType.replaceResponseHeader) &&
         item.headers != null) {
       item.headers?.forEach((key, value) {
         message.headers.remove(key);
         if (value is List) {
           for (var v in value) {
-            message.headers.add(key, v.toString());
+            message.headers.add(key, JavaScriptEngine.substituteOriginalValues(v.toString(), originals));
           }
         } else {
-          message.headers.set(key, value.toString());
+          message.headers.set(key, JavaScriptEngine.substituteOriginalValues(value.toString(), originals));
         }
       });
       return;
