@@ -235,11 +235,27 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # Cache Gradle downloads so fewer requests hit Maven Central
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # Maven Central sometimes answers 429 (Too Many Requests) to CI runners,
+      # so retry the build a few times with a pause before giving up.
       - name: Build release APK
-        run: >
-          flutter build apk --release
-          --build-name=${{ needs.plan.outputs.version }}
-          --build-number=${{ needs.plan.outputs.build }}
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+                --build-name=${{ needs.plan.outputs.version }} \
+                --build-number=${{ needs.plan.outputs.build }}; then
+              exit 0
+            fi
+            echo "::warning::Build attempt $attempt failed, retrying in 60s"
+            sleep 60
+          done
+          echo "::error::Build failed after 3 attempts"
+          exit 1
 
       - name: Collect APK
         run: |
