@@ -45,8 +45,9 @@ void main() {
   });
 
   test('updatePathReg picks up a changed regex flag', () {
-    final r = rule(r'\d+/continue');
-    expect(r.match(target), false); // wildcard mode: unescaped text, `\d` is not special... no match
+    // Wildcard mode escapes the first `?`, so this optional group needs a literal "?" there.
+    final r = rule(r'continue(/x)?$');
+    expect(r.match(target), false);
     r.urlRegex = true;
     r.updatePathReg();
     expect(r.match(target), true);
