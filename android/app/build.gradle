@@ -34,7 +34,8 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace "com.network.proxy"
-    compileSdk flutter.compileSdkVersion
+    // permission_handler_android requires compileSdk >= 37 (Flutter 3.47.9 default is lower)
+    compileSdk 37
     ndkVersion flutter.ndkVersion
 //    ndkVersion "26.1.10909125"
 
