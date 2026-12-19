@@ -48,11 +48,21 @@ class RequestRewriteRule {
   RegExp _urlReg;
   String? rewritePath;
 
+  /// Treat [url] as a regular expression instead of a `*` wildcard pattern.
+  bool urlRegex;
+
   // 可选的 HTTP 方法匹配；null 表示匹配任意方法
   HttpMethod? method;
 
-  RequestRewriteRule({this.enabled = true, this.name, required this.url, required this.type, this.rewritePath, this.method})
-      : _urlReg = UrlPattern.toRegExp(url);
+  RequestRewriteRule(
+      {this.enabled = true,
+      this.name,
+      required this.url,
+      required this.type,
+      this.rewritePath,
+      this.method,
+      this.urlRegex = false})
+      : _urlReg = UrlPattern.toRuleRegExp(url, regex: urlRegex);
 
   bool match(String url, {RuleType? type, HttpMethod? method}) {
     if (!enabled) return false;
@@ -85,11 +95,12 @@ class RequestRewriteRule {
         url: map['url'] ?? map['domain'] + map['path'],
         type: RuleType.fromName(map['type']),
         rewritePath: map['rewritePath'],
-        method: method);
+        method: method,
+        urlRegex: map['urlRegex'] == true);
   }
 
   void updatePathReg() {
-    _urlReg = UrlPattern.toRegExp(url);
+    _urlReg = UrlPattern.toRuleRegExp(url, regex: urlRegex);
   }
 
   Map<String, dynamic> toJson() {
@@ -103,6 +114,10 @@ class RequestRewriteRule {
 
     if (method != null) {
       json['method'] = method!.name;
+    }
+
+    if (urlRegex) {
+      json['urlRegex'] = true;
     }
 
     return json;

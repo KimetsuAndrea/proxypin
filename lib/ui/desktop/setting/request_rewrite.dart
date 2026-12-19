@@ -25,6 +25,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
+import 'package:proxypin/network/util/url_pattern.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/component/multi_window.dart';
@@ -589,9 +590,9 @@ class _RewriteRuleEditState extends State<RewriteRuleEdit> {
                           child: TextFormField(
                             controller: urlInput,
                             style: const TextStyle(fontSize: 14),
-                            validator: (val) => val?.isNotEmpty == true ? null : "",
+                            validator: (val) => val?.isNotEmpty == true && (!rule.urlRegex || UrlPattern.isValidRegExp(val!)) ? null : "",
                             decoration: InputDecoration(
-                              hintText: 'https://www.example.com/api/*',
+                              hintText: rule.urlRegex ? r'https://www\.example\.com/api/\d+' : 'https://www.example.com/api/*',
                               hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
                               errorStyle: const TextStyle(height: 0, fontSize: 0),
@@ -613,6 +614,19 @@ class _RewriteRuleEditState extends State<RewriteRuleEdit> {
                             ),
                           ),
                         ),
+                      ]),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        SizedBox(width: 60, child: Text('Regex:')),
+                        SwitchWidget(
+                            value: rule.urlRegex, scale: 0.8, onChanged: (val) => setState(() => rule.urlRegex = val)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                            child: Text(
+                                rule.urlRegex
+                                    ? r'URL is a regular expression, e.g. https://example\.com/videos/\d+/continue'
+                                    : '* matches anything, e.g. https://example.com/videos/*/continue',
+                                style: const TextStyle(fontSize: 12, color: Colors.grey))),
                       ]),
                       const SizedBox(height: 10),
                       Row(children: [

@@ -21,6 +21,27 @@ class UrlPattern {
     return pattern.replaceAll("*", ".*").replaceFirst('?', '\\?');
   }
 
+  /// Build the matcher for a rule URL. With [regex] the pattern is used as a real
+  /// regular expression (no `*` / `?` rewriting). An invalid expression never matches.
+  static RegExp toRuleRegExp(String pattern, {bool regex = false}) {
+    if (!regex) return toRegExp(pattern);
+    try {
+      return RegExp(pattern);
+    } on FormatException {
+      return RegExp(r'(?!)');
+    }
+  }
+
+  /// Whether [pattern] compiles as a regular expression.
+  static bool isValidRegExp(String pattern) {
+    try {
+      RegExp(pattern);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// Simpler variant used by host / domain matching where only
   /// `*` → `.*` expansion is needed (no `?` escaping).
   static RegExp toHostRegExp(String pattern) {
