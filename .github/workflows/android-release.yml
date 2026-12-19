@@ -1,32 +1,188 @@
 name: Android Release
 
+# Every release gets its own version, tag and APK, so APKs never pile up on one
+# release. Releases are cut automatically when app code changes on main.
+# Pushes that only touch .github/** or docs never trigger a release, and commits
+# that only touch .github/** are left out of the release notes.
+
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths-ignore:
+      - '.github/**'
+      - '**.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
+      bump:
+        description: 'Version bump (auto = patch, unless pubspec.yaml was bumped by hand)'
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
       prerelease:
         description: 'Mark the release as a pre-release'
+        type: boolean
+        default: false
+      force:
+        description: 'Release even if nothing changed since the last release'
         type: boolean
         default: false
 
 permissions:
   contents: write
 
+# One release at a time; never cancel a run that is publishing.
 concurrency:
-  group: android-release-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-release
+  cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Plan version and release notes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Plan release
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+
+          LATEST=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          PUB_LINE=$(grep -m1 '^version:' pubspec.yaml)
+          PUB_NAME=$(echo "$PUB_LINE" | sed -E 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          PUB_BUILD=$(echo "$PUB_LINE" | sed -nE 's/.*\+([0-9]+).*/\1/p')
+          PUB_BUILD=${PUB_BUILD:-0}
+
+          # Commits since the last release, leaving out commits that only touch .github/
+          if [ -n "$LATEST" ]; then RANGE="$LATEST..HEAD"; else RANGE="HEAD"; fi
+          COMMITS=$(git log "$RANGE" --no-merges --pretty=format:'%h%x09%s' -n 100 -- . ':(exclude).github' || true)
+
+          if [ -z "$COMMITS" ] && [ "${FORCE:-false}" != "true" ]; then
+            echo "No app changes since ${LATEST:-the start}, skipping release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "### No release" >> "$GITHUB_STEP_SUMMARY"
+            echo "No app changes since \`${LATEST:-the start}\` (workflow-only changes do not count)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Next version: continue from the latest release tag; respect a hand-bumped pubspec.yaml
+          bump_version() {
+            local MA MI PA
+            IFS=. read -r MA MI PA <<< "$1"
+            case "$2" in
+              major) echo "$((MA + 1)).0.0" ;;
+              minor) echo "${MA}.$((MI + 1)).0" ;;
+              *)     echo "${MA}.${MI}.$((PA + 1))" ;;
+            esac
+          }
+
+          if [ -z "$LATEST" ]; then
+            NEW="$PUB_NAME"
+          else
+            BASE="${LATEST#v}"
+            HIGHEST=$(printf '%s\n%s\n' "$BASE" "$PUB_NAME" | sort -V | tail -n 1)
+            if [ "$HIGHEST" = "$PUB_NAME" ] && [ "$PUB_NAME" != "$BASE" ]; then
+              NEW="$PUB_NAME"
+            else
+              KIND="${BUMP:-auto}"
+              [ "$KIND" = "auto" ] && KIND="patch"
+              NEW=$(bump_version "$BASE" "$KIND")
+            fi
+          fi
+          # Never reuse an existing tag
+          while git rev-parse -q --verify "refs/tags/v$NEW" > /dev/null; do
+            NEW=$(bump_version "$NEW" patch)
+          done
+
+          # Android versionCode must always go up: pubspec build number + run number
+          BUILD=$((PUB_BUILD + GITHUB_RUN_NUMBER))
+
+          # Release notes grouped by commit type
+          fmt() {
+            local re='^[a-z]+(\(([^)]+)\))?!?:[[:space:]]*(.*)$' h s scope msg
+            while IFS=$'\t' read -r h s; do
+              [ -z "$h" ] && continue
+              if [[ "$s" =~ $re ]]; then
+                scope="${BASH_REMATCH[2]}"; msg="${BASH_REMATCH[3]}"
+                [ -n "$scope" ] && msg="**${scope}:** ${msg}"
+              else
+                msg="$s"
+              fi
+              echo "- ${msg} (\`${h}\`)"
+            done
+          }
+          section() {
+            local title="$1" lines="$2"
+            if [ -n "$lines" ]; then
+              echo "### $title"; echo
+              echo "$lines" | fmt
+              echo
+            fi
+          }
+          FEATS=$(echo "$COMMITS" | grep -E $'^[0-9a-f]+\t(feat)(\\(|!|:)' || true)
+          FIXES=$(echo "$COMMITS" | grep -E $'^[0-9a-f]+\t(fix)(\\(|!|:)' || true)
+          OTHERS=$(echo "$COMMITS" | grep -vE $'^[0-9a-f]+\t(feat|fix)(\\(|!|:)' || true)
+
+          {
+            echo "## What's changed in v$NEW"
+            echo
+            if [ -z "$COMMITS" ]; then
+              echo "_Rebuilt without app changes._"; echo
+            fi
+            section "Features" "$FEATS"
+            section "Fixes" "$FIXES"
+            section "Other changes" "$OTHERS"
+            if [ -n "$LATEST" ]; then
+              echo "**Full changelog:** https://github.com/${GITHUB_REPOSITORY}/compare/${LATEST}...v${NEW}"
+            fi
+          } > release-notes.md
+
+          {
+            echo "release=true"
+            echo "version=$NEW"
+            echo "tag=v$NEW"
+            echo "build=$BUILD"
+          } >> "$GITHUB_OUTPUT"
+
+          { echo "### Planned release v$NEW (build $BUILD)"; echo; cat release-notes.md; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release notes
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 1
+
   build-android:
     name: Build APK and publish release
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -41,17 +197,6 @@ jobs:
           # Pinned: newer Flutter needs Gradle >= 9.3.1, this project uses Gradle 8.14 / AGP 8.11.1
           flutter-version: '3.47.9'
           cache: true
-
-      - name: Read app version
-        id: version
-        run: |
-          VERSION=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/^version:[[:space:]]*([0-9A-Za-z.\-]+).*/\1/')
-          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          fi
 
       # Use your own keystore when the secrets exist, otherwise fall back to a
       # throwaway keystore so the build still succeeds. A throwaway key changes on
@@ -91,10 +236,12 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: >
+          flutter build apk --release
+          --build-name=${{ needs.plan.outputs.version }}
+          --build-number=${{ needs.plan.outputs.build }}
 
       - name: Collect APK
-        id: apk
         run: |
           mkdir -p dist
           APK=$(find build/app/outputs -name '*.apk' -path '*release*' | head -n 1)
@@ -102,21 +249,24 @@ jobs:
             echo "::error::No release APK was produced"
             exit 1
           fi
-          cp "$APK" "dist/proxypin-android-${{ steps.version.outputs.name }}.apk"
+          cp "$APK" "dist/proxypin-android-${{ needs.plan.outputs.version }}.apk"
           ls -lh dist
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: proxypin-android-${{ steps.version.outputs.name }}
+          name: proxypin-android-${{ needs.plan.outputs.version }}
           path: dist/*.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ProxyPin ${{ steps.version.outputs.name }}
+          tag_name: ${{ needs.plan.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ProxyPin ${{ needs.plan.outputs.version }}
+          body_path: release-notes.md
           files: dist/*.apk
-          generate_release_notes: true
+          fail_on_unmatched_files: true
+          make_latest: true
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
