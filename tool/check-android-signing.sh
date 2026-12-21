@@ -57,9 +57,11 @@ Already have a release keystore? Add these under Settings → Secrets and variab
 | --- | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | secret | `base64 < your.jks \| tr -d '\n'` |
 | `ANDROID_KEYSTORE_PASSWORD` | secret | keystore password |
-| `ANDROID_KEY_ALIAS` | secret | key alias |
+| `ANDROID_KEY_ALIAS` | secret, or the "Key alias" box when running the workflow by hand | key alias (not sensitive) |
 | `ANDROID_KEY_PASSWORD` | secret | key password (often the same as the keystore password) |
-| `ANDROID_KEY_SHA256` | variable (optional) | SHA-256 fingerprint, detects accidental key changes |
+| `ANDROID_KEY_SHA256` | variable, or the "Expected SHA-256" box when running by hand (optional) | SHA-256 fingerprint, detects accidental key changes |
+
+The keystore file and both passwords must stay secrets: the run form is public in this repository.
 EOF
 }
 

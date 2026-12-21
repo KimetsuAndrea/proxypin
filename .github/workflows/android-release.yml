@@ -36,9 +36,21 @@ on:
         type: boolean
         default: false
       accept_new_key:
-        description: 'Accept a signing key whose fingerprint differs from the saved ANDROID_KEY_SHA256'
+        description: 'Accept a signing key whose fingerprint differs from the expected SHA-256'
         type: boolean
         default: false
+      # Only values that are NOT secret may be typed here: this repository is public and
+      # workflow inputs are visible to everyone. The keystore file and both passwords must
+      # stay repository secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_PASSWORD).
+      key_alias:
+        description: 'Key alias (used when the ANDROID_KEY_ALIAS secret is not set)'
+        type: string
+        default: ''
+      key_sha256:
+        description: 'Expected SHA-256 fingerprint of the key (overrides the ANDROID_KEY_SHA256 variable)'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -63,9 +75,9 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || inputs.key_alias }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          EXPECTED_SHA256: ${{ vars.ANDROID_KEY_SHA256 }}
+          EXPECTED_SHA256: ${{ inputs.key_sha256 || vars.ANDROID_KEY_SHA256 }}
           ACCEPT_NEW_KEY: ${{ inputs.accept_new_key }}
         run: bash tool/check-android-signing.sh
 
@@ -236,7 +248,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || inputs.key_alias }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
