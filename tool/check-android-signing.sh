@@ -89,6 +89,14 @@ finish() {
   exit 0
 }
 
+# ---------------------------------------------------------------- built-in key
+# No keystore given (secret or Run workflow box): fall back to the key stored in the repository.
+DEFAULT_KEYSTORE="tool/signing/proxypin-release.jks"
+if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -f "$DEFAULT_KEYSTORE" ]; then
+  ANDROID_KEYSTORE_BASE64="$(base64 < "$DEFAULT_KEYSTORE" | tr -d '\n')"
+  info "Keystore source" "no keystore secret or input, using the built-in key \`$DEFAULT_KEYSTORE\`"
+fi
+
 # ---------------------------------------------------------------- required settings
 missing=()
 for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do

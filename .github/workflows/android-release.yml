@@ -87,9 +87,10 @@ jobs:
       - name: Check signing configuration
         env:
           ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore_base64 || secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD }}
+          # Last fallback = the built-in key in tool/signing (public on purpose, see tool/signing/README.md)
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD || 'MfoYouFaCchy0bzgM57tRWMC' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS || 'proxypin' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD || 'MfoYouFaCchy0bzgM57tRWMC' }}
           EXPECTED_SHA256: ${{ inputs.key_sha256 || vars.ANDROID_KEY_SHA256 }}
           ACCEPT_NEW_KEY: ${{ inputs.accept_new_key }}
         run: |
@@ -264,16 +265,20 @@ jobs:
       - name: Prepare signing key
         env:
           KEYSTORE_BASE64: ${{ inputs.keystore_base64 || secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD || 'MfoYouFaCchy0bzgM57tRWMC' }}
+          KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS || 'proxypin' }}
+          KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD || 'MfoYouFaCchy0bzgM57tRWMC' }}
         run: |
           set -euo pipefail
           for v in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_PASSWORD"; do
             [ -n "$v" ] && echo "::add-mask::$v"
           done
-          # tolerate spaces/line breaks added when pasting from a phone
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # tolerate spaces/line breaks added when pasting from a phone
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.jks
+          else
+            cp tool/signing/proxypin-release.jks android/app/release.jks
+          fi
           # .properties files treat backslash as an escape character
           esc() { printf '%s' "${1//\\/\\\\}"; }
           {
