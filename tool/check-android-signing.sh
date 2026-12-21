@@ -57,11 +57,11 @@ Already have a release keystore? Add these under Settings → Secrets and variab
 | --- | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | secret | `base64 < your.jks \| tr -d '\n'` |
 | `ANDROID_KEYSTORE_PASSWORD` | secret | keystore password |
-| `ANDROID_KEY_ALIAS` | secret, or the "Key alias" box when running the workflow by hand | key alias (not sensitive) |
+| `ANDROID_KEY_ALIAS` | secret | key alias |
 | `ANDROID_KEY_PASSWORD` | secret | key password (often the same as the keystore password) |
-| `ANDROID_KEY_SHA256` | variable, or the "Expected SHA-256" box when running by hand (optional) | SHA-256 fingerprint, detects accidental key changes |
+| `ANDROID_KEY_SHA256` | variable (optional) | SHA-256 fingerprint, detects accidental key changes |
 
-The keystore file and both passwords must stay secrets: the run form is public in this repository.
+Each of these can also be typed into the matching box of "Run workflow" for one run (it overrides the saved value). Inputs are visible to anyone who can see the repository, only the secrets are private.
 EOF
 }
 
@@ -106,7 +106,7 @@ fi
 
 # ---------------------------------------------------------------- keystore file
 KS="$WORK/release.jks"
-if ! { printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS" 2>/dev/null || printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -D > "$KS" 2>/dev/null; } || [ ! -s "$KS" ]; then
+if ! { printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS" 2>/dev/null || printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -D > "$KS" 2>/dev/null; } || [ ! -s "$KS" ]; then
   bad "Keystore file" "\`ANDROID_KEYSTORE_BASE64\` is not valid base64 (create it with \`base64 < your.jks \\| tr -d '\\n'\`)"
   finish
 fi

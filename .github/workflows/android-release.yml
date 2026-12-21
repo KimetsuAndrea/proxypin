@@ -39,16 +39,29 @@ on:
         description: 'Accept a signing key whose fingerprint differs from the expected SHA-256'
         type: boolean
         default: false
-      # Only values that are NOT secret may be typed here: this repository is public and
-      # workflow inputs are visible to everyone. The keystore file and both passwords must
-      # stay repository secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-      # ANDROID_KEY_PASSWORD).
+      # Signing settings. A value typed here overrides the repository secret/variable of the
+      # same name for this run; leave a box empty to use the saved secret. NOTE: workflow
+      # inputs are saved with the run and visible to anyone who can see this repository,
+      # GitHub cannot hide them (they are only masked in the logs). Repository secrets are
+      # the private way to store the keystore and passwords.
+      keystore_base64:
+        description: 'ANDROID_KEYSTORE_BASE64: base64 of the .jks (base64 < your.jks | tr -d "\n")'
+        type: string
+        default: ''
+      keystore_password:
+        description: 'ANDROID_KEYSTORE_PASSWORD: keystore password'
+        type: string
+        default: ''
       key_alias:
-        description: 'Key alias (used when the ANDROID_KEY_ALIAS secret is not set)'
+        description: 'ANDROID_KEY_ALIAS: key alias'
+        type: string
+        default: ''
+      key_password:
+        description: 'ANDROID_KEY_PASSWORD: key password (often the same as the keystore password)'
         type: string
         default: ''
       key_sha256:
-        description: 'Expected SHA-256 fingerprint of the key (overrides the ANDROID_KEY_SHA256 variable)'
+        description: 'ANDROID_KEY_SHA256 (optional): expected SHA-256 fingerprint, detects key changes'
         type: string
         default: ''
 
@@ -73,13 +86,17 @@ jobs:
 
       - name: Check signing configuration
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || inputs.key_alias }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore_base64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD }}
           EXPECTED_SHA256: ${{ inputs.key_sha256 || vars.ANDROID_KEY_SHA256 }}
           ACCEPT_NEW_KEY: ${{ inputs.accept_new_key }}
-        run: bash tool/check-android-signing.sh
+        run: |
+          for v in "$ANDROID_KEYSTORE_BASE64" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD"; do
+            [ -n "$v" ] && echo "::add-mask::$v"
+          done
+          bash tool/check-android-signing.sh
 
   plan:
     name: Plan version and release notes
@@ -246,13 +263,17 @@ jobs:
       # The official release key. The signing job already verified these values.
       - name: Prepare signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || inputs.key_alias }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ inputs.keystore_base64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ inputs.keystore_password || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ inputs.key_alias || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ inputs.key_password || secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+          for v in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_PASSWORD"; do
+            [ -n "$v" ] && echo "::add-mask::$v"
+          done
+          # tolerate spaces/line breaks added when pasting from a phone
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.jks
           # .properties files treat backslash as an escape character
           esc() { printf '%s' "${1//\\/\\\\}"; }
           {
