@@ -63,7 +63,8 @@ class _ReplaceOnlyEditorState extends State<ReplaceOnlyEditor> {
               decoration: _decoration('With', '"coin":99999,'),
               onChanged: (value) => item.value = value),
           const SizedBox(height: 6),
-          const Text('A line break at the very end of either box is ignored.',
+          const Text('Spaces around : and , are matched flexibly, so "coin": 10, also finds "coin":10,. '
+              'A line break at the very end of either box is ignored.',
               style: TextStyle(fontSize: 12, color: Colors.grey)),
           SwitchWidget(
               title: 'Regex',

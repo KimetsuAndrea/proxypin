@@ -138,6 +138,9 @@ class RequestRewriteManager {
     await file.create(recursive: true);
     file.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()));
     rule.rewritePath = rewritePath;
+    // The rule's URL / regex may have been edited after it was created (e.g. from a captured
+    // request), so rebuild the matcher before using it.
+    rule.updatePathReg();
 
     rules.add(rule);
     rewriteItemsCache[rule] = items;

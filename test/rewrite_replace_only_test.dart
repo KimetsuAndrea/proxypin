@@ -31,6 +31,30 @@ void main() {
     });
   });
 
+  group('literal matching ignores spacing around : and ,', () {
+    test('spaced Replace finds a compact body (app shows JSON pretty-printed)', () {
+      const compact = '{"outcome":"unlock","coinBalance":10,"next":3}';
+      final result =
+          RequestRewriteInterceptor.replaceMatchedText(compact, '"coinBalance": 10,', '"coinBalance": 9000,');
+      expect(result, '{"outcome":"unlock","coinBalance": 9000,"next":3}');
+    });
+
+    test('compact Replace finds a pretty-printed body and keeps its line breaks', () {
+      const pretty = '{\n  "coinBalance": 10,\n  "next": 3\n}';
+      final result = RequestRewriteInterceptor.replaceMatchedText(pretty, '"coinBalance":10,', '"coinBalance":9000,');
+      expect(result, '{\n  "coinBalance":9000,\n  "next": 3\n}');
+    });
+
+    test('does not match a different number', () {
+      expect(RequestRewriteInterceptor.replaceMatchedText('"coinBalance":100,', '"coinBalance": 10,', 'x'),
+          '"coinBalance":100,');
+    });
+
+    test('whitespace-only Replace is matched exactly', () {
+      expect(RequestRewriteInterceptor.replaceMatchedText('a b', ' ', '_'), 'a_b');
+    });
+  });
+
   group('normalizeReplaceText', () {
     test('drops trailing line breaks only', () {
       expect(RequestRewriteInterceptor.normalizeReplaceText('"coin":10,\n'), '"coin":10,');

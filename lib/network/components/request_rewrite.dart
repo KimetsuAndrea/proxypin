@@ -343,7 +343,7 @@ class RequestRewriteInterceptor extends Interceptor {
   /// replacement may use `$1`, `$2`, ... for capture groups (`$0` = whole match).
   static String replaceMatchedText(String input, String find, String replacement, {bool regex = false}) {
     if (find.isEmpty) return input;
-    if (!regex) return input.replaceAll(find, replacement);
+    if (!regex) return input.replaceAllMapped(literalPattern(find), (_) => replacement);
 
     final groupRef = RegExp(r'\$(\d+)');
     return input.replaceAllMapped(RegExp(find), (match) {
@@ -352,6 +352,31 @@ class RequestRewriteInterceptor extends Interceptor {
         return index <= match.groupCount ? (match.group(index) ?? '') : ref.group(0)!;
       });
     });
+  }
+
+  /// Pattern for a literal "Replace" text that ignores spacing differences. The app shows JSON
+  /// pretty-printed (`"coin": 10,`) while servers usually send it compact (`"coin":10,`), so
+  /// whitespace in [find], and whitespace around `:` and `,`, matches any amount of whitespace.
+  static RegExp literalPattern(String find) {
+    // Whitespace-only text is matched exactly: a flexible pattern would match everywhere
+    if (find.trim().isEmpty) return RegExp(RegExp.escape(find));
+
+    final buffer = StringBuffer();
+    var last = 0;
+    for (final m in RegExp(r'\s+|[:,]').allMatches(find)) {
+      buffer.write(RegExp.escape(find.substring(last, m.start)));
+      final token = m.group(0)!;
+      if (token.trim().isEmpty) {
+        buffer.write(r'\s*');
+      } else {
+        if (m.start > 0) buffer.write(r'\s*');
+        buffer.write(RegExp.escape(token));
+        if (m.end < find.length) buffer.write(r'\s*');
+      }
+      last = m.end;
+    }
+    buffer.write(RegExp.escape(find.substring(last)));
+    return RegExp(buffer.toString());
   }
 
   /// The Replace / With boxes are multi-line, so tapping Enter on the keyboard leaves a line break
