@@ -354,21 +354,30 @@ class RequestRewriteInterceptor extends Interceptor {
     });
   }
 
+  /// The Replace / With boxes are multi-line, so tapping Enter on the keyboard leaves a line break
+  /// at the end that the user never meant (and that would stop "Replace" from matching).
+  static String normalizeReplaceText(String? text) => (text ?? '').replaceAll(RegExp(r'[\r\n]+$'), '');
+
   /// "Replace only": swaps just the matched text in the body, the rest of the body stays as is.
   Future<void> _replaceBodyText(HttpMessage message, RewriteItem item) async {
-    final find = item.key;
-    if (find == null || find.isEmpty || message.body == null) return;
+    final find = normalizeReplaceText(item.key);
+    if (find.isEmpty || message.body == null) return;
+    final shownFind = find.length > 60 ? '${find.substring(0, 60)}...' : find;
 
     final String body = await message.decodeBodyString();
     String result;
     try {
-      result = replaceMatchedText(body, find, item.value ?? '', regex: item.replaceRegex);
+      result = replaceMatchedText(body, find, normalizeReplaceText(item.value), regex: item.replaceRegex);
     } on FormatException catch (e) {
       logger.e('Replace only: invalid regular expression "$find"', error: e);
       return;
     }
     // Nothing matched: leave the body (and its compression) untouched
-    if (result == body) return;
+    if (result == body) {
+      logger.i('Replace only: no match for "$shownFind" in the body (${body.length} chars, regex=${item.replaceRegex})');
+      return;
+    }
+    logger.i('Replace only: replaced "$shownFind" in the body');
 
     message.body = message.charset == 'utf-8' || message.charset == 'utf8' ? utf8.encode(result) : result.codeUnits;
     message.headers.remove(HttpHeaders.CONTENT_ENCODING);

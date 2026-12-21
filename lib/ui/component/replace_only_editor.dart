@@ -62,6 +62,9 @@ class _ReplaceOnlyEditorState extends State<ReplaceOnlyEditor> {
               maxLines: 6,
               decoration: _decoration('With', '"coin":99999,'),
               onChanged: (value) => item.value = value),
+          const SizedBox(height: 6),
+          const Text('A line break at the very end of either box is ignored.',
+              style: TextStyle(fontSize: 12, color: Colors.grey)),
           SwitchWidget(
               title: 'Regex',
               subtitle: 'Off: match the text exactly. On: Replace is a regular expression and With can use \$1, \$2 for groups.',

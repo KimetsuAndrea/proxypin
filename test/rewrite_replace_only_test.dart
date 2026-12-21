@@ -31,6 +31,16 @@ void main() {
     });
   });
 
+  group('normalizeReplaceText', () {
+    test('drops trailing line breaks only', () {
+      expect(RequestRewriteInterceptor.normalizeReplaceText('"coin":10,\n'), '"coin":10,');
+      expect(RequestRewriteInterceptor.normalizeReplaceText('a\r\n\r\n'), 'a');
+      expect(RequestRewriteInterceptor.normalizeReplaceText('a\nb'), 'a\nb');
+      expect(RequestRewriteInterceptor.normalizeReplaceText('  x  '), '  x  ');
+      expect(RequestRewriteInterceptor.normalizeReplaceText(null), '');
+    });
+  });
+
   group('RewriteItem toggles', () {
     test('default off and stored in values', () {
       final item = RewriteItem(RewriteType.replaceResponseHeader, true);
