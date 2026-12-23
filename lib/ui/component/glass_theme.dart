@@ -101,6 +101,15 @@ class GlassTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primary.withValues(alpha: 0.28),
       ),
+      switchTheme: base.switchTheme.copyWith(
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            Colors.white.withValues(alpha: states.contains(WidgetState.selected) ? 0.85 : 0.6)),
+        trackColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+            ? scheme.primary.withValues(alpha: 0.65)
+            : (dark ? Colors.black.withValues(alpha: 0.35) : Colors.black.withValues(alpha: 0.12))),
+        trackOutlineColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: dark ? 0.35 : 0.8)),
+        trackOutlineWidth: const WidgetStatePropertyAll(1.2),
+      ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         filled: true,
         fillColor: Colors.white.withValues(alpha: dark ? 0.08 : 0.45),
@@ -147,15 +156,16 @@ class GlassSurface extends StatelessWidget {
     } else if (tint != null) {
       alpha = pressed ? 0.78 : (hovered ? 0.72 : 0.62);
     } else if (bare) {
-      alpha = pressed ? glassWhite + 0.12 : (hovered ? glassWhite : 0.0);
+      alpha = pressed ? glassWhite + 0.12 : (hovered ? glassWhite : (dark ? 0.07 : 0.22));
     } else {
       alpha = pressed ? glassWhite + 0.14 : (hovered ? glassWhite + 0.12 : glassWhite);
     }
     final fill = (tint ?? Colors.white).withValues(alpha: alpha);
-    final showGlass = !(bare && alpha == 0.0);
+    const showGlass = true;
     final border = BorderRadius.circular(radius);
 
-    return AnimatedScale(
+    return RepaintBoundary(
+        child: AnimatedScale(
       scale: pressed && enabled ? 0.97 : 1.0,
       duration: _anim(),
       curve: Curves.easeOut,
@@ -175,7 +185,7 @@ class GlassSurface extends StatelessWidget {
         child: ClipRRect(
           borderRadius: border,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            filter: ImageFilter.blur(sigmaX: bare ? blur * 0.6 : blur, sigmaY: bare ? blur * 0.6 : blur),
             child: AnimatedContainer(
               duration: _anim(),
               decoration: BoxDecoration(
@@ -199,7 +209,7 @@ class GlassSurface extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 
   static Duration _anim() => GlassTheme._anim;
@@ -226,21 +236,53 @@ class _RimPainter extends BoxPainter {
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final size = configuration.size;
     if (size == null || size.isEmpty) return;
-    final rect = (offset & size).deflate(0.5);
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius.clamp(0, rect.shortestSide / 2)));
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: dark ? 0.55 : 0.95),
-          Colors.white.withValues(alpha: dark ? 0.10 : 0.35),
-          Colors.white.withValues(alpha: dark ? 0.25 : 0.55),
-        ],
-      ).createShader(rect);
-    canvas.drawRRect(rrect, paint);
+    final full = offset & size;
+    final r = Radius.circular(radius.clamp(0, full.shortestSide / 2));
+    final rect = full.deflate(0.75);
+    final rrect = RRect.fromRectAndRadius(rect, r);
+
+    // Soft inner glow hugging the edge: the thick bright lip of a lens.
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(full, r));
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: dark ? 0.35 : 0.8),
+            Colors.white.withValues(alpha: dark ? 0.06 : 0.2),
+            Colors.white.withValues(alpha: dark ? 0.18 : 0.45),
+          ],
+        ).createShader(rect),
+    );
+    canvas.restore();
+
+    // Crisp rim: white with a faint spectral (chromatic dispersion) shimmer on the corners.
+    double a(double v) => dark ? v : (v + 0.25).clamp(0.0, 1.0);
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: 6.2832,
+          colors: [
+            Colors.white.withValues(alpha: a(0.45)),
+            const Color(0xFF7FE9FF).withValues(alpha: a(0.55)), // cyan fringe
+            Colors.white.withValues(alpha: a(0.75)),
+            const Color(0xFFFF8AD8).withValues(alpha: a(0.55)), // magenta fringe
+            const Color(0xFFFFD27A).withValues(alpha: a(0.5)), // amber fringe
+            Colors.white.withValues(alpha: a(0.45)),
+          ],
+          stops: const [0.0, 0.22, 0.5, 0.68, 0.82, 1.0],
+        ).createShader(rect),
+    );
   }
 }
 

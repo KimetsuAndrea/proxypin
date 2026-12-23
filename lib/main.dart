@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:proxypin/ui/component/glass_theme.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/components/manager/environment_manager.dart';
@@ -69,6 +70,10 @@ void main(List<String> args) async {
   unawaited(EnvironmentManager.preload());
   //移动端
   if (Platforms.isMobile()) {
+    if (Platform.isAndroid) {
+      // Best effort: devices with fixed 60/90/120 Hz modes otherwise often stay at 60 Hz.
+      unawaited(FlutterDisplayMode.setHighRefreshRate().catchError((_) {}));
+    }
     var appConfiguration = await instance;
     runApp(FluentApp(MobileHomePage((await configuration), appConfiguration), appConfiguration));
     return;
