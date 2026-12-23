@@ -16,8 +16,9 @@ import 'package:flutter/material.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 
-/// Editor for the body "Replace only" mode: swap the text matched by [RewriteItem.key]
-/// ("Replace") with [RewriteItem.value] ("With") and leave the rest of the body untouched.
+/// Editor for the body "Replace only" mode: swap the text matched by each "Replace" with its "With"
+/// and leave the rest of the body untouched. Any number of pairs can be added, they are applied from
+/// top to bottom.
 /// e.g. Replace `"coin":10,` With `"coin":99999,`
 /// Shared by the desktop and mobile rewrite screens.
 class ReplaceOnlyEditor extends StatefulWidget {
@@ -29,48 +30,119 @@ class ReplaceOnlyEditor extends StatefulWidget {
   State<ReplaceOnlyEditor> createState() => _ReplaceOnlyEditorState();
 }
 
+class _PairRow {
+  final ReplacePair pair;
+  final TextEditingController find;
+  final TextEditingController replacement;
+
+  _PairRow(this.pair)
+      : find = TextEditingController(text: pair.find),
+        replacement = TextEditingController(text: pair.replacement);
+
+  void dispose() {
+    find.dispose();
+    replacement.dispose();
+  }
+}
+
 class _ReplaceOnlyEditorState extends State<ReplaceOnlyEditor> {
-  late final TextEditingController _find = TextEditingController(text: widget.item.key ?? '');
-  late final TextEditingController _with = TextEditingController(text: widget.item.value ?? '');
+  late final List<_PairRow> _rows = widget.item.replacePairs.map(_PairRow.new).toList();
 
   @override
   void dispose() {
-    _find.dispose();
-    _with.dispose();
+    for (final row in _rows) {
+      row.dispose();
+    }
     super.dispose();
+  }
+
+  /// Write every pair back to the item being edited.
+  void _commit() => widget.item.replacePairs = _rows.map((row) => row.pair).toList();
+
+  void _add() {
+    setState(() => _rows.add(_PairRow(ReplacePair())));
+    _commit();
+  }
+
+  void _remove(_PairRow row) {
+    setState(() => _rows.remove(row));
+    // The text fields are still on screen until the next frame
+    WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
+    _commit();
   }
 
   InputDecoration _decoration(String label, String hint) =>
       InputDecoration(labelText: label, hintText: hint, isDense: true, border: const OutlineInputBorder());
 
-  @override
-  Widget build(BuildContext context) {
-    final item = widget.item;
-    return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5),
+  Widget _card(int index, _PairRow row) {
+    final pair = row.pair;
+    return Container(
+        key: ObjectKey(row),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+        decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(6)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('Replace ${index + 1}', style: const TextStyle(fontWeight: FontWeight.w500)),
+            const Spacer(),
+            if (_rows.length > 1)
+              IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Remove',
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: () => _remove(row)),
+          ]),
           TextField(
-              controller: _find,
+              controller: row.find,
               minLines: 2,
               maxLines: 6,
               decoration: _decoration('Replace', '"coin":10,'),
-              onChanged: (value) => item.key = value),
+              onChanged: (value) {
+                pair.find = value;
+                _commit();
+              }),
           const SizedBox(height: 12),
           TextField(
-              controller: _with,
+              controller: row.replacement,
               minLines: 2,
               maxLines: 6,
               decoration: _decoration('With', '"coin":99999,'),
-              onChanged: (value) => item.value = value),
-          const SizedBox(height: 6),
-          const Text('Spaces around : and , are matched flexibly, so "coin": 10, also finds "coin":10,. '
-              'A line break at the very end of either box is ignored.',
+              onChanged: (value) {
+                pair.replacement = value;
+                _commit();
+              }),
+          Row(children: [
+            const Text('Regex'),
+            SwitchWidget(
+                value: pair.regex,
+                scale: 0.8,
+                onChanged: (value) {
+                  setState(() => pair.regex = value);
+                  _commit();
+                }),
+            Expanded(
+                child: Text(
+                    pair.regex
+                        ? 'Replace is a regular expression, With can use \$1, \$2 for groups.'
+                        : 'Replace is matched as plain text.',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey))),
+          ]),
+        ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var i = 0; i < _rows.length; i++) _card(i, _rows[i]),
+          OutlinedButton.icon(onPressed: _add, icon: const Icon(Icons.add, size: 18), label: const Text('Add replace')),
+          const SizedBox(height: 8),
+          const Text(
+              'Applied from top to bottom. Spaces around : and , are matched flexibly, so "coin": 10, also finds '
+              '"coin":10,. A line break at the very end of a box is ignored.',
               style: TextStyle(fontSize: 12, color: Colors.grey)),
-          SwitchWidget(
-              title: 'Regex',
-              subtitle: 'Off: match the text exactly. On: Replace is a regular expression and With can use \$1, \$2 for groups.',
-              value: item.replaceRegex,
-              onChanged: (value) => item.replaceRegex = value),
         ]));
   }
 }

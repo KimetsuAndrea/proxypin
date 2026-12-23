@@ -65,7 +65,9 @@ class RequestRewriteInterceptor extends Interceptor {
     bool hasToken(dynamic v) =>
         v is String ? v.contains('{{') : (v is List ? v.any((e) => e is String && e.contains('{{')) : false);
     final values = item.values;
+    final more = values['replaceMore'];
     if (!hasToken(values['value']) &&
+        !(more is List && more.any((e) => e is Map && hasToken(e['value']))) &&
         !hasToken(values['redirectUrl']) &&
         !hasToken(values['body']) &&
         !hasToken(values['path']) &&
@@ -75,6 +77,11 @@ class RequestRewriteInterceptor extends Interceptor {
     }
     final copy = RewriteItem(item.type, item.enabled, values: Map.of(values));
     copy.value = _renderEnv(copy.value);
+    if (more is List) {
+      copy.values['replaceMore'] = more
+          .map((e) => e is Map ? {...e, 'value': _renderEnv(e['value']?.toString()) ?? e['value']} : e)
+          .toList();
+    }
     copy.redirectUrl = _renderEnv(copy.redirectUrl);
     copy.body = _renderEnv(copy.body);
     copy.path = _renderEnv(copy.path);
@@ -383,26 +390,39 @@ class RequestRewriteInterceptor extends Interceptor {
   /// at the end that the user never meant (and that would stop "Replace" from matching).
   static String normalizeReplaceText(String? text) => (text ?? '').replaceAll(RegExp(r'[\r\n]+$'), '');
 
+  /// Applies every Replace / With pair to [input], top to bottom, each on the result of the previous
+  /// one. Pairs with an empty Replace are skipped, an invalid regular expression is logged and skipped.
+  static String applyReplacePairs(String input, Iterable<ReplacePair> pairs) {
+    var result = input;
+    for (final pair in pairs) {
+      final find = normalizeReplaceText(pair.find);
+      if (find.isEmpty) continue;
+      final shown = find.length > 60 ? '${find.substring(0, 60)}...' : find;
+      try {
+        final next = replaceMatchedText(result, find, normalizeReplaceText(pair.replacement), regex: pair.regex);
+        logger.i(next == result
+            ? 'Replace only: no match for "$shown" (regex=${pair.regex})'
+            : 'Replace only: replaced "$shown"');
+        result = next;
+      } on FormatException catch (e) {
+        logger.e('Replace only: invalid regular expression "$find"', error: e);
+      }
+    }
+    return result;
+  }
+
   /// "Replace only": swaps just the matched text in the body, the rest of the body stays as is.
   Future<void> _replaceBodyText(HttpMessage message, RewriteItem item) async {
-    final find = normalizeReplaceText(item.key);
-    if (find.isEmpty || message.body == null) return;
-    final shownFind = find.length > 60 ? '${find.substring(0, 60)}...' : find;
+    final pairs = item.replacePairs;
+    if (message.body == null || !pairs.any((p) => normalizeReplaceText(p.find).isNotEmpty)) return;
 
     final String body = await message.decodeBodyString();
-    String result;
-    try {
-      result = replaceMatchedText(body, find, normalizeReplaceText(item.value), regex: item.replaceRegex);
-    } on FormatException catch (e) {
-      logger.e('Replace only: invalid regular expression "$find"', error: e);
-      return;
-    }
+    final String result = applyReplacePairs(body, pairs);
     // Nothing matched: leave the body (and its compression) untouched
     if (result == body) {
-      logger.i('Replace only: no match for "$shownFind" in the body (${body.length} chars, regex=${item.replaceRegex})');
+      logger.i('Replace only: none of the ${pairs.length} Replace text(s) matched the body (${body.length} chars)');
       return;
     }
-    logger.i('Replace only: replaced "$shownFind" in the body');
 
     message.body = message.charset == 'utf-8' || message.charset == 'utf8' ? utf8.encode(result) : result.codeUnits;
     message.headers.remove(HttpHeaders.CONTENT_ENCODING);

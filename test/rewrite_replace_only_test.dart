@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/network/components/request_rewrite.dart';
@@ -52,6 +54,73 @@ void main() {
 
     test('whitespace-only Replace is matched exactly', () {
       expect(RequestRewriteInterceptor.replaceMatchedText('a b', ' ', '_'), 'a_b');
+    });
+  });
+
+  group('several Replace / With pairs', () {
+    test('applied top to bottom, each on the result of the previous one', () {
+      final result = RequestRewriteInterceptor.applyReplacePairs(
+          '{"coinBalance":10,"gem":5,"vip":false}',
+          [
+            ReplacePair(find: '"coinBalance": 10,', replacement: '"coinBalance": 9000,'),
+            ReplacePair(find: '"gem":5', replacement: '"gem":777'),
+            ReplacePair(find: r'"vip":\w+', replacement: '"vip":true', regex: true),
+            ReplacePair(find: '9000', replacement: '99999'), // sees the result of the first pair
+          ]);
+      expect(result, '{"coinBalance": 99999,"gem":777,"vip":true}');
+    });
+
+    test('empty Replace is skipped and an invalid regex does not stop the others', () {
+      final result = RequestRewriteInterceptor.applyReplacePairs('a b c', [
+        ReplacePair(find: '', replacement: 'x'),
+        ReplacePair(find: '(', replacement: 'x', regex: true),
+        ReplacePair(find: 'b', replacement: 'B'),
+      ]);
+      expect(result, 'a B c');
+    });
+
+    test('a pair that does not match changes nothing', () {
+      expect(RequestRewriteInterceptor.applyReplacePairs('abc', [ReplacePair(find: 'zzz', replacement: 'x')]), 'abc');
+    });
+
+    test('pairs are stored on the item: first in key/value, the rest in replaceMore', () {
+      final item = RewriteItem(RewriteType.replaceResponseBody, true);
+      item.replacePairs = [
+        ReplacePair(find: 'a', replacement: '1'),
+        ReplacePair(find: 'b', replacement: '2', regex: true),
+        ReplacePair(find: 'c', replacement: '3'),
+      ];
+      expect(item.key, 'a');
+      expect(item.value, '1');
+      expect(item.replaceRegex, false);
+      expect(item.values['replaceMore'], hasLength(2));
+
+      final loaded = RewriteItem.fromJson(jsonDecode(jsonEncode(item.toJson())));
+      final pairs = loaded.replacePairs;
+      expect(pairs.map((p) => p.find), ['a', 'b', 'c']);
+      expect(pairs.map((p) => p.replacement), ['1', '2', '3']);
+      expect(pairs.map((p) => p.regex), [false, true, false]);
+    });
+
+    test('a rule saved before multiple pairs existed loads as a single pair', () {
+      final old = RewriteItem.fromJson({
+        'enabled': true,
+        'type': RewriteType.replaceResponseBody.name,
+        'values': {'replaceOnly': true, 'key': '"coin":10,', 'value': '"coin":99999,', 'replaceRegex': true},
+      });
+      final pairs = old.replacePairs;
+      expect(pairs, hasLength(1));
+      expect(pairs.first.find, '"coin":10,');
+      expect(pairs.first.replacement, '"coin":99999,');
+      expect(pairs.first.regex, true);
+    });
+
+    test('shrinking to one pair removes the extra entries', () {
+      final item = RewriteItem(RewriteType.replaceResponseBody, true)
+        ..replacePairs = [ReplacePair(find: 'a'), ReplacePair(find: 'b')];
+      item.replacePairs = [ReplacePair(find: 'a')];
+      expect(item.values.containsKey('replaceMore'), false);
+      expect(item.replacePairs, hasLength(1));
     });
   });
 

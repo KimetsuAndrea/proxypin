@@ -133,6 +133,17 @@ enum ReplaceBodyType {
   const ReplaceBodyType(this.label);
 }
 
+/// One "Replace ... With ..." entry of a body "Replace only" item.
+class ReplacePair {
+  String find;
+  String replacement;
+
+  /// Treat [find] as a regular expression (default: literal text).
+  bool regex;
+
+  ReplacePair({this.find = '', this.replacement = '', this.regex = false});
+}
+
 class RewriteItem {
   bool enabled;
   RewriteType type;
@@ -236,6 +247,38 @@ class RewriteItem {
   bool get replaceRegex => values['replaceRegex'] == true;
 
   set replaceRegex(bool replaceRegex) => values['replaceRegex'] = replaceRegex;
+
+  /// Body replace-only: every Replace / With pair, applied top to bottom. The first pair lives in
+  /// [key] / [value] / [replaceRegex] (as before, so saved rules keep working), the others in
+  /// `replaceMore`.
+  List<ReplacePair> get replacePairs {
+    final pairs = [ReplacePair(find: key ?? '', replacement: value ?? '', regex: replaceRegex)];
+    final more = values['replaceMore'];
+    if (more is List) {
+      for (final entry in more) {
+        if (entry is Map) {
+          pairs.add(ReplacePair(
+              find: entry['key']?.toString() ?? '',
+              replacement: entry['value']?.toString() ?? '',
+              regex: entry['regex'] == true));
+        }
+      }
+    }
+    return pairs;
+  }
+
+  set replacePairs(List<ReplacePair> pairs) {
+    final first = pairs.isEmpty ? ReplacePair() : pairs.first;
+    key = first.find;
+    value = first.replacement;
+    replaceRegex = first.regex;
+    final rest = pairs.skip(1).map((p) => {'key': p.find, 'value': p.replacement, 'regex': p.regex}).toList();
+    if (rest.isEmpty) {
+      values.remove('replaceMore');
+    } else {
+      values['replaceMore'] = rest;
+    }
+  }
 
   String? get bodyFile => values['bodyFile'];
 
