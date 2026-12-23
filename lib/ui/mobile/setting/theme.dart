@@ -46,6 +46,16 @@ class MobileThemeSetting extends StatelessWidget {
                       title: const Text("Material3"),
                     ))),
             PopupMenuItem(
+                child: SwitchListTile(
+              value: appConfiguration.useGlass,
+              onChanged: (bool value) {
+                appConfiguration.useGlass = value;
+                Navigator.of(context).pop();
+              },
+              dense: true,
+              title: const Text("Glass"),
+            )),
+            PopupMenuItem(
                 child:
                     ListTile(trailing: const Icon(Icons.cached), dense: true, title: Text(localizations.followSystem)),
                 onTap: () {

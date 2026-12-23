@@ -124,6 +124,15 @@ class _PreferenceState extends State<Preference> {
                           ))
                     ],
                   )),
+              Row(children: [
+                SizedBox(width: 100, child: Text("Glass: ", style: titleStyle)),
+                Transform.scale(
+                    scale: 0.75,
+                    child: Switch(
+                      value: appConfiguration.useGlass,
+                      onChanged: (bool value) => appConfiguration.useGlass = value,
+                    ))
+              ]),
               //主题颜色
               Row(children: [
                 SizedBox(

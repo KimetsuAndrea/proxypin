@@ -53,14 +53,16 @@ class ThemeModel {
   ThemeMode mode;
   bool useMaterial3;
   bool useAmoled;
+  bool useGlass;
   String color = "Blue";
 
-  ThemeModel({this.mode = ThemeMode.system, this.useMaterial3 = true, this.useAmoled = false});
+  ThemeModel({this.mode = ThemeMode.system, this.useMaterial3 = true, this.useAmoled = false, this.useGlass = false});
 
-  ThemeModel copy({ThemeMode? mode, bool? useMaterial3, bool? useAmoled}) => ThemeModel(
+  ThemeModel copy({ThemeMode? mode, bool? useMaterial3, bool? useAmoled, bool? useGlass}) => ThemeModel(
     mode: mode ?? this.mode,
     useMaterial3: useMaterial3 ?? this.useMaterial3,
     useAmoled: useAmoled ?? this.useAmoled,
+    useGlass: useGlass ?? this.useGlass,
   );
 
   Color get themeColor => ColorMapping.colors[color] ?? Colors.blue;
@@ -218,6 +220,16 @@ class AppConfiguration {
     flushConfig();
   }
 
+  /// Liquid glass theme (translucent, blurred buttons and panels)
+  bool get useGlass => _theme.useGlass;
+
+  set useGlass(bool value) {
+    if (value == useGlass) return;
+    _theme.useGlass = value;
+    globalChange.value = !globalChange.value;
+    flushConfig();
+  }
+
   Color get themeColor => _theme.themeColor;
 
   set setThemeColor(String colorName) {
@@ -290,6 +302,7 @@ class AppConfiguration {
         mode: mode,
         useMaterial3: config['useMaterial3'] ?? true,
         useAmoled: config['useAmoled'] ?? false,
+        useGlass: config['useGlass'] ?? false,
       );
       _theme.color = config['themeColor'] ?? "Blue";
 
@@ -369,6 +382,7 @@ class AppConfiguration {
       'themeColor': _theme.color,
       'useMaterial3': _theme.useMaterial3,
       'useAmoled': _theme.useAmoled,
+      'useGlass': _theme.useGlass,
       'upgradeNoticeV42': upgradeNoticeV42,
       "language": _language?.languageCode,
       "languageScript": _language?.scriptCode,

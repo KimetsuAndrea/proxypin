@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:proxypin/ui/component/glass_theme.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/components/manager/environment_manager.dart';
 import 'package:proxypin/ui/component/chinese_font.dart';
@@ -102,6 +103,17 @@ class FluentApp extends StatelessWidget {
             locale: appConfiguration.language,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) {
+              if (!appConfiguration.useGlass) return child ?? const SizedBox.shrink();
+              final mode = appConfiguration.themeMode;
+              final dark = mode == ThemeMode.dark ||
+                  (mode == ThemeMode.system && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+              return GlassBackdrop(
+                  dark: dark,
+                  amoled: dark && appConfiguration.useAmoled,
+                  accent: appConfiguration.themeColor,
+                  child: child);
+            },
             home: home,
           );
         });
@@ -209,10 +221,12 @@ class FluentApp extends StatelessWidget {
       );
     }
 
-    return themeData.copyWith(
+    themeData = themeData.copyWith(
         dialogTheme: themeData.dialogTheme.copyWith(
             backgroundColor: useAmoled ? Colors.black : null,
             surfaceTintColor: useAmoled ? Colors.black : null,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))));
+
+    return appConfiguration.useGlass ? GlassTheme.apply(themeData, dark: isDark) : themeData;
   }
 }
