@@ -17,7 +17,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:proxypin/ui/component/glass_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
@@ -266,7 +268,9 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
                   body: IndexedStack(index: index, children: navigationView),
                   // 实心底导航（放弃毛玻璃：真机上模糊效果不明显，且 extendBody 会引入一系列页尾遮挡问题）
                   bottomNavigationBar: widget.appConfiguration.bottomNavigation
-                      ? Container(
+                      ? _frostedBar(
+                          theme,
+                          Container(
                           decoration: BoxDecoration(
                               color: theme.colorScheme.surface,
                               border: Border(
@@ -296,9 +300,15 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
                                   currentIndex: _selectIndex.value,
                                   onTap: (index) => _selectIndex.value = index,
                                 ),
-                              )))
+                              ))))
                       : null);
             }));
+  }
+
+  /// Glass theme: blur what is behind the bottom bar.
+  Widget _frostedBar(ThemeData theme, Widget bar) {
+    if (theme.extension<GlassExtension>() == null) return bar;
+    return ClipRect(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16), child: bar));
   }
 
   /// 底导航项：设计稿线条 SVG 图标，选中主色 / 未选中灰

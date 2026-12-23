@@ -58,7 +58,19 @@ class GlassTheme {
     );
     final panel = dark ? const Color(0xFF1E2230).withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.72);
 
+    final tint = dark ? const Color(0xFF1E2230) : Colors.white;
+    final glassScheme = scheme.copyWith(
+      surface: tint.withValues(alpha: dark ? 0.45 : 0.55),
+      surfaceContainerLowest: Colors.transparent,
+      surfaceContainerLow: Colors.transparent,
+      surfaceContainer: tint.withValues(alpha: dark ? 0.45 : 0.55),
+      surfaceContainerHigh: tint.withValues(alpha: dark ? 0.55 : 0.65),
+      surfaceContainerHighest: tint.withValues(alpha: dark ? 0.6 : 0.7),
+    );
+
     return base.copyWith(
+      colorScheme: glassScheme,
+      extensions: [...base.extensions.values, GlassExtension(dark: dark)],
       scaffoldBackgroundColor: Colors.transparent,
       canvasColor: Colors.transparent,
       elevatedButtonTheme: ElevatedButtonThemeData(style: glassButton(primary: false)),
@@ -114,6 +126,43 @@ class GlassTheme {
         filled: true,
         fillColor: Colors.white.withValues(alpha: dark ? 0.08 : 0.45),
       ),
+    );
+  }
+}
+
+/// Marker added to the theme while Glass is on; lets plain widgets switch to [GlassPanel].
+class GlassExtension extends ThemeExtension<GlassExtension> {
+  final bool dark;
+
+  const GlassExtension({required this.dark});
+
+  @override
+  GlassExtension copyWith({bool? dark}) => GlassExtension(dark: dark ?? this.dark);
+
+  @override
+  GlassExtension lerp(ThemeExtension<GlassExtension>? other, double t) => t < 0.5 ? this : (other as GlassExtension? ?? this);
+}
+
+/// A rounded frosted panel (cards, grouped lists). Falls back to [fallback] when Glass is off.
+class GlassPanel extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry? padding;
+  final Widget Function(Widget child) fallback;
+
+  const GlassPanel({super.key, required this.child, required this.fallback, this.radius = 18, this.padding});
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = Theme.of(context).extension<GlassExtension>();
+    if (glass == null) return fallback(child);
+    return GlassSurface(
+      dark: glass.dark,
+      radius: radius,
+      blur: 14,
+      child: Material(
+          type: MaterialType.transparency,
+          child: padding == null ? child : Padding(padding: padding!, child: child)),
     );
   }
 }

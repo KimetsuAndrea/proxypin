@@ -31,6 +31,7 @@ import 'package:proxypin/network/components/manager/request_rewrite_manager.dart
 import 'package:proxypin/network/components/manager/script_manager.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/ui/component/app_colors.dart';
+import 'package:proxypin/ui/component/glass_theme.dart';
 import 'package:proxypin/ui/component/proxy_port_setting.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
@@ -70,14 +71,16 @@ Future<void> navigator(BuildContext context, Widget widget) async {
 /// 配置/设置页通用：白卡片容器（新风格：#E4E6EB 发丝边、10 圆角）
 Widget menuCard(BuildContext context, List<Widget> children) {
   var theme = Theme.of(context);
-  return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-          side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.55)),
-          borderRadius: BorderRadius.circular(10)),
+  return GlassPanel(
+      fallback: (child) => Card(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          color: theme.colorScheme.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+              side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.55)),
+              borderRadius: BorderRadius.circular(10)),
+          child: child),
       child: Column(children: children));
 }
 

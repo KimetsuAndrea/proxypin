@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/ui/component/app_colors.dart';
+import 'package:proxypin/ui/component/glass_theme.dart';
 import 'package:proxypin/ui/component/multi_window.dart';
 import 'package:proxypin/ui/desktop/left_menus/replay_tasks.dart' as desktop;
 import 'package:proxypin/ui/mobile/request/replay_tasks.dart';
@@ -53,12 +54,16 @@ class _ToolboxState extends State<Toolbox> {
             // start 对齐的 Column 里必须显式拉满，否则 Wrap 按内容收缩、4 列变 3 列
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 2),
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-            decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                border: Border.all(color: theme.dividerColor.withValues(alpha: 0.55)),
-                borderRadius: BorderRadius.circular(10)),
-            child: Wrap(children: items)),
+            child: GlassPanel(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                fallback: (child) => Container(
+                    padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                    decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.55)),
+                        borderRadius: BorderRadius.circular(10)),
+                    child: child),
+                child: SizedBox(width: double.infinity, child: Wrap(children: items)))),
       ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

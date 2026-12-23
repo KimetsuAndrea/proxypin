@@ -302,7 +302,8 @@ jobs:
       - name: Build release APK
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --release \
+            if flutter build apk --release --split-per-abi \
+                --split-debug-info=build/symbols \
                 --build-name=${{ needs.plan.outputs.version }} \
                 --build-number=${{ needs.plan.outputs.build }}; then
               exit 0
@@ -316,12 +317,18 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          APK=$(find build/app/outputs -name '*.apk' -path '*release*' | head -n 1)
-          if [ -z "$APK" ]; then
+          found=0
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            APK=$(find build/app/outputs -name "app-$abi-release.apk" | head -n 1)
+            if [ -n "$APK" ]; then
+              cp "$APK" "dist/proxypin-android-${{ needs.plan.outputs.version }}-$abi.apk"
+              found=$((found+1))
+            fi
+          done
+          if [ "$found" -eq 0 ]; then
             echo "::error::No release APK was produced"
             exit 1
           fi
-          cp "$APK" "dist/proxypin-android-${{ needs.plan.outputs.version }}.apk"
           ls -lh dist
 
       - name: Upload build artifact
